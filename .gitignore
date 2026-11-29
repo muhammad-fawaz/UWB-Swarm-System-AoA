@@ -1,0 +1,13 @@
+# PlatformIO
+.pio/
+.vscode/
+
+# STM32CubeIDE
+Debug/
+Release/
+*.elf
+*.bin
+*.hex
+*.map
+*.list
+.metadata/
