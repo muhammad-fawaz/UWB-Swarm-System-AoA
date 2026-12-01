@@ -1,25 +1,4 @@
-/*! ----------------------------------------------------------------------------
- *  @file    ds_twr_sts_sdc_responder.c
- *  @brief   Double-sided two-way ranging (DS TWR) with STS with SDC (STS-SDC) responder example code
- *
- *           This is a simple code example which acts as the responder in a DS TWR with STS-SDC distance measurement exchange. This application waits for a "poll"
- *           message (recording the RX time-stamp of the poll) expected from the "DS TWR initiator STS-SDC" example code (companion to this application), and
- *           then sends a "response" message recording its TX time-stamp, after which it waits for a "final" message from the initiator to complete
- *           the exchange. The final message contains the remote initiator's time-stamps of poll TX, response RX and final TX. With this data and the
- *           local time-stamps, (of poll RX, response TX and final RX), this example application works out a value for the time-of-flight over-the-air
- *           and, thus, the estimated distance between the two devices, which it writes to the LCD.
- *
- *           Note: As STS is used, the receptions are considered valid if and only if the STS quality index is good. Then the STS timestamp
- *           is read and used for the TWR range calculation. Please see note below on Super Deterministic Code (SDC).
- *
- * @attention
- *
- * Copyright 2017-2020 (c) Decawave Ltd, Dublin, Ireland.
- *
- * All rights reserved.
- *
- * @author Decawave
- */
+/* MUDANCA 1 */
 #include <deca_device_api.h>
 #include <deca_regs.h>
 #include <shared_defines.h>
@@ -107,8 +86,6 @@ static uint64_t final_rx_ts;
 
 /* Hold copies of computed time of flight and distance here for reference so that it can be examined at a debug breakpoint. */
 static double tof;
-static float distance;
-static float angle;
 
 /* Values for the PG_DELAY and TX_POWER registers reflect the bandwidth and power of the spectrum at the current
  * temperature. These values can be calibrated prior to taking reference measurements. See NOTE 2 below. */
@@ -118,8 +95,46 @@ extern dwt_txconfig_t txconfig_options;
 #define L_M    (SPEED_OF_LIGHT/6.5e9f)  /* Lambda, m */
 #define D_M    (0.0208f)                /* Distance between centers of antennas, ~~(L_M/2), m */
 
-static tag_reports_t rp[2]//[MAX_KNOWN_TAG_LIST_SIZE + 1];
-;
+#define MAX_TAG_SLOTS 6
+
+static tag_reports_t rp[MAX_TAG_SLOTS];
+
+typedef struct {
+    bool     active;
+    uint16_t addr16;
+    float    dist_m;
+    float    angle_deg;
+    uint32_t last_seen_ms;
+} tag_live_data_t;
+
+static tag_live_data_t g_tag_live[MAX_TAG_SLOTS] = {0};
+static int get_effective_tag_slot(uint16_t addr16)
+{
+    if (addr16 == 0x0001U)
+    {
+        return 1;
+    }
+    if (addr16 == 0x0002U)
+    {
+        return 2;
+    }
+    if (addr16 == 0x0003U)
+    {
+        return 3;
+    }
+    if (addr16 == 0x0004U)
+    {
+        return 4;
+    }
+
+    tag_addr_slot_t *tag = get_tag16_from_knownTagList(addr16);
+    if (tag != NULL && tag->slot > 0 && tag->slot < MAX_TAG_SLOTS)
+    {
+        return (int)tag->slot;
+    }
+
+    return -1;
+}
 
 
 void display_to_lcd_twr(result_t Res)
@@ -336,8 +351,9 @@ void ranging_process(uint8_t rx_buffer[], uint32_t frame_len)
 {
 	uint16_t tagaddr = 0;
 	memcpy(&tagaddr, &rx_buffer[POLL_MSG_TAGADDR_SN_IDX], 2);
+	int eff_slot = get_effective_tag_slot(tagaddr);
 	tag_addr_slot_t *tag_addr_slot = get_tag16_from_knownTagList(tagaddr);
-	if(tag_addr_slot)
+	if (eff_slot > 0 && eff_slot < MAX_TAG_SLOTS)
 	{
 		uint32_t resp_tx_time;
 		int ret;
@@ -356,9 +372,8 @@ void ranging_process(uint8_t rx_buffer[], uint32_t frame_len)
 
 		/* 写入待发送数据到DW3000准备发送,并设置发送长度. Write and send the response message. See NOTE 10 below.*/
 		tx_resp_msg[ALL_MSG_SN_IDX] = frame_seq_nb;
-		memcpy(&tx_resp_msg[RESP_MSG_TAGADDR_SN_IDX], &tag_addr_slot->addrShort, 2);
-		memcpy(&tx_resp_msg[RESP_MSG_DIST_IDX], &distance, 4);
-		memcpy(&tx_resp_msg[RESP_MSG_ANGLE_IDX], &angle, 4);
+		uint16_t resp_addr16 = (tag_addr_slot != NULL) ? tag_addr_slot->addr16 : tagaddr;
+		memcpy(&tx_resp_msg[RESP_MSG_TAGADDR_SN_IDX], &resp_addr16, 2);
 		dwt_writetxdata(sizeof(tx_resp_msg), tx_resp_msg, 0); /* Zero offset in TX buffer. */
 		dwt_writetxfctrl(sizeof(tx_resp_msg)+FCS_LEN, 0, 1); /* Zero offset in TX buffer, ranging. */
 		/* 设置前导码超时时间PRE_TIMEOUT. Set preamble timeout for expected final frame from the initiator. See NOTE 6 below. */
@@ -425,34 +440,48 @@ void ranging_process(uint8_t rx_buffer[], uint32_t frame_len)
 					tof_dtu = (int64_t)((Ra * Rb - Da * Db) / (Ra + Rb + Da + Db));
 
 					tof = tof_dtu * DWT_TIME_UNITS;
-					distance = tof * SPEED_OF_LIGHT;
 
 					int16_t pdoa_val=dwt_readpdoa();
 					float degrees = ((float)pdoa_val / (1 << 11)) * 180 / M_PI;
 
-					{
-						static uint8_t seq = 0;
-						result_t Res;
-						memset(&Res, 0, sizeof(Res));
-						Res.pdoa_raw_deg = degrees;
-						Res.dist_cm = distance*100.0;
-						pdoa2XY(&Res, (float)app.pConfig->s.pdoaOffset_deg);
-						motionFilter(&Res.x_cm, &Res.y_cm, tag_addr_slot->slot);
-						Res.addr16 = tag_addr_slot->addr16;
-						Res.rangeNum = seq++;
-						Res.resTime_us = portGetTickCnt();
-						Res.angle = atan(Res.x_cm / Res.y_cm) * 180.0 / M_PI;
-						Res.clockOffset_pphm = 0;
-						Res.flag |= ((app.pConfig->s.pdoaOffset_deg == 0)?(1):(0))<<15;
-						Res.flag |= ((app.pConfig->s.rngOffset_mm == 0  )?(1):(0))<<14;
-						Res.acc_x = 0;
-						Res.acc_y = 0;
-						Res.acc_z = 0;
-						send_to_pc_twr(Res);
-						display_to_lcd_twr(Res);
+					float dist_m_local  = (float)(tof * SPEED_OF_LIGHT);
+					float angle_d_local = 0.0f;
 
-						angle = Res.angle;
-						distance = Res.dist_cm/100.0;
+					{
+					    static uint8_t seq = 0;
+					    result_t Res;
+					    memset(&Res, 0, sizeof(Res));
+					    Res.pdoa_raw_deg = degrees;
+					    Res.dist_cm = dist_m_local * 100.0f;
+					    pdoa2XY(&Res, (float)app.pConfig->s.pdoaOffset_deg);
+
+					    int s = eff_slot;
+					    if (s > 0 && s < MAX_TAG_SLOTS)
+					    {
+					    motionFilter(&Res.x_cm, &Res.y_cm, (uint16_t)s);
+					    }
+
+					    Res.addr16 = resp_addr16;
+					    Res.rangeNum = seq++;
+					    Res.resTime_us = portGetTickCnt();
+					    Res.angle = atan(Res.x_cm / Res.y_cm) * 180.0 / M_PI;
+					    angle_d_local = Res.angle;
+					    Res.clockOffset_pphm = 0;
+					    Res.flag |= ((app.pConfig->s.pdoaOffset_deg == 0)?(1):(0))<<15;
+					    Res.flag |= ((app.pConfig->s.rngOffset_mm == 0  )?(1):(0))<<14;
+					    Res.acc_x = 0;
+					    Res.acc_y = 0;
+					    Res.acc_z = 0;
+					    send_to_pc_twr(Res);
+
+					    if (s > 0 && s < MAX_TAG_SLOTS)
+					    {
+					    g_tag_live[s].active       = true;
+					    g_tag_live[s].addr16       = resp_addr16;
+					    g_tag_live[s].dist_m       = Res.dist_cm / 100.0f;
+					    g_tag_live[s].angle_deg    = Res.angle;
+					    g_tag_live[s].last_seen_ms = HAL_GetTick();
+					  }
 					}
 				}
 			} //if STS good on the Final message reception
@@ -475,6 +504,71 @@ void ranging_process(uint8_t rx_buffer[], uint32_t frame_len)
  *
  * @return none
  */
+static void format_tag_compact_line(char *out, size_t out_sz, int slot, uint32_t now)
+{
+    if (slot <= 0 || slot >= MAX_TAG_SLOTS ||
+        !g_tag_live[slot].active ||
+        ((now - g_tag_live[slot].last_seen_ms) >= 3000U))
+    {
+        snprintf(out, out_sz, "ID:---- D:--.-- A:--.-   ");
+        return;
+    }
+
+    tag_live_data_t *t = &g_tag_live[slot];
+
+    int d_cm   = (int)(t->dist_m * 100.0f + 0.5f);
+    int d_int  = d_cm / 100;
+    int d_frac = d_cm % 100;
+
+    float ang = -t->angle_deg;
+    int sign = (ang < 0.0f) ? -1 : 1;
+    float abs_ang = (ang < 0.0f) ? -ang : ang;
+    int a_int  = (int)abs_ang;
+    int a_frac = (int)((abs_ang - a_int) * 10.0f + 0.5f);
+    if (a_frac >= 10) { a_int++; a_frac -= 10; }
+
+    snprintf(out, out_sz, "ID:%04X D:%d.%02d A:%s%d.%d  ",
+             t->addr16,
+             d_int, d_frac,
+             (sign < 0) ? "-" : "+", a_int, a_frac);
+}
+
+/* Quantas linhas por slot mostrar no OLED (ajuste conforme o tamanho da fonte e altura do display) */
+#define OLED_MAX_TAG_LINES 3
+
+/* Quantas linhas consecutivas mostrar no OLED a partir da linha 2 */
+#define OLED_MAX_TAG_LINES 4
+
+void display_active_tags_oled(void)
+{
+    static uint32_t last_oled_tick = 0;
+    uint32_t now = HAL_GetTick();
+
+    if (now - last_oled_tick < 200U)
+    {
+        return;
+    }
+    last_oled_tick = now;
+
+    int max_lines = OLED_MAX_TAG_LINES;
+    if (MAX_TAG_SLOTS - 1 < max_lines)
+    {
+        max_lines = MAX_TAG_SLOTS - 1;
+    }
+
+    for (int slot = 1; slot <= max_lines; slot++)
+    {
+        char line_buf[40];
+
+        /* slot 1 -> linha 2, slot 2 -> linha 3, slot 3 -> linha 4... sem espaçamento */
+        uint8_t row_y = (uint8_t)(1 + slot);
+
+        format_tag_compact_line(line_buf, sizeof(line_buf), slot, now);
+        OLED_ShowStr(0, row_y, line_buf, 1);
+    }
+}
+
+
 int ds_twr_sts_sdc_responder(void)
 {
 	int range_ok = 0;
@@ -526,10 +620,52 @@ int ds_twr_sts_sdc_responder(void)
 	* Note, in real low power applications the LEDs should not be used. */
 	dwt_setlnapamode(DWT_LNA_ENABLE | DWT_PA_ENABLE);
 
+	/* Garante que os endereços fixos das Tags existam na knownTagList */
+	/* Garante que os endereços fixos das Tags existam na knownTagList */
+		init_knownTagList();
+		add_tag_to_knownTagList(0x0000000000000001ULL, 0x0001U);
+		add_tag_to_knownTagList(0x0000000000000002ULL, 0x0002U);
+
+		tag_addr_slot_t *t1 = get_tag16_from_knownTagList(0x0001U);
+		tag_addr_slot_t *t2 = get_tag16_from_knownTagList(0x0002U);
+
+		if (!t2 && MAX_KNOWN_TAG_LIST_SIZE >= 2)
+		{
+			app.pConfig->knownTagList[1].slot     = 2;
+			app.pConfig->knownTagList[1].addr16   = 0x0002U;
+			app.pConfig->knownTagList[1].addr64   = 0x0000000000000002ULL;
+			app.pConfig->knownTagList[1].multFast = app.pConfig->s.sfConfig.tag_mFast;
+			app.pConfig->knownTagList[1].multSlow = app.pConfig->s.sfConfig.tag_mSlow;
+			app.pConfig->knownTagList[1].mode     = app.pConfig->s.sfConfig.tag_Mode;
+			t2 = get_tag16_from_knownTagList(0x0002U);
+		}
+
+		char dbg_buf[32];
+		snprintf(dbg_buf, sizeof(dbg_buf), "K:%u S1:%u S2:%u",
+		         get_knownTagList_size(),
+		         t1 ? t1->slot : 0,
+		         t2 ? t2->slot : 0);
+		snprintf(dbg_buf, sizeof(dbg_buf), "M:%d S2:%u", MAX_KNOWN_TAG_LIST_SIZE, t2 ? t2->slot : 0);
+
+
 	_dbg_printf("基站配置成功\n");
-	/* Loop forever responding to ranging requests. */
+	app.pConfig->s.sfConfig.numSlots = 4;
+	app.pConfig->s.sfConfig.sfPeriod_ms = 50;
+
+	/* Loop forever responding to ranging req ests. */
+	/* Garante fundo preto limpo antes de iniciar o loop */
+	#ifdef OLED_Clear
+		OLED_Clear();
+	#else
+		for (uint8_t page = 0; page < 8; page += 2)
+		{
+			OLED_ShowStr(0, page, "                        ", 1);
+		}
+	#endif
 	while (1)
 	{
+
+		display_active_tags_oled();
 		ProcessUsbTx();  // 调用 USB 发送处理
 
 		/* 设置前导码超时. turn off preamble timeout as the responder does not know when the poll is coming. */
@@ -600,88 +736,3 @@ int ds_twr_sts_sdc_responder(void)
 	}
 }
 #endif
-/*****************************************************************************************************************************************************
- * NOTES:
- *
- * Super Deterministic Code (SDC):
- * Since the Ipatov preamble consists of a repeating sequence of the same Ipatov code, the time-of-arrival determined using it is
- * vulnerable to a collision with another packet. If the clock offset between the two packets on the air is low,
- * then the signal from the colliding packet will appear to be just another ray from the desired signal.
- * Depending on when it arrives this can be confused with the first path.
- * The STS uses a continually varying sequence. This means that the colliding packet will not line up with the desired signal.
- * As a result, the TOA will be unaffected.  If security is not a concern, then overhead of key management and counter control
- * is undesirable.  For this reason, the DW3000 includes a special STS mode (SDC) that uses a code optimized for TOA performance.
- * Since it is a time varying sequence optimized for TOA performance it will tolerate packet collisions without requiring any
- * key management.
- * It is important to remember that the SDC mode does not provide security but will increase confidence in the TOA when the
- * on-air packet density is high. For this reason, we would recommend that an SDC based STS is used when security is not a
- * requirement.
- *
- * 1. The sum of the values is the TX to RX antenna delay, experimentally determined by a calibration process. Here we use a hard coded typical value
- *    but, in a real application, each device should have its own antenna delay properly calibrated to get the best possible precision when performing
- *    range measurements.
- * 2. The messages here are similar to those used in the DecaRanging ARM application (shipped with EVK1000 kit). They comply with the IEEE
- *    802.15.4 standard MAC data frame encoding and they are following the ISO/IEC:24730-62:2013 standard. The messages used are:
- *     - a poll message sent by the initiator to trigger the ranging exchange.
- *     - a response message sent by the responder allowing the initiator to go on with the process
- *     - a final message sent by the initiator to complete the exchange and provide all information needed by the responder to compute the
- *       time-of-flight (distance) estimate.
- *    The first 10 bytes of those frame are common and are composed of the following fields:
- *     - byte 0/1: frame control (0x8841 to indicate a data frame using 16-bit addressing).
- *     - byte 2: sequence number, incremented for each new frame.
- *     - byte 3/4: PAN ID (0xDECA).
- *     - byte 5/6: destination address, see NOTE 3 below.
- *     - byte 7/8: source address, see NOTE 3 below.
- *     - byte 9: function code (specific values to indicate which message it is in the ranging process).
- *    The remaining bytes are specific to each message as follows:
- *    Poll message:
- *     - no more data
- *    Response message:
- *     - byte 10: activity code (0x02 to tell the initiator to go on with the ranging exchange).
- *     - byte 11/12: activity parameter, not used for activity code 0x02.
- *    Final message:
- *     - byte 10 -> 13: poll message transmission timestamp.
- *     - byte 14 -> 17: response message reception timestamp.
- *     - byte 18 -> 21: final message transmission timestamp.
- *    All messages end with a 2-byte checksum automatically set by DW3000.
- * 3. Source and destination addresses are hard coded constants in this example to keep it simple but for a real product every device should have a
- *    unique ID. Here, 16-bit addressing is used to keep the messages as short as possible but, in an actual application, this should be done only
- *    after an exchange of specific messages used to define those short addresses for each device participating to the ranging exchange.
- * 4. Delays between frames have been chosen here to ensure proper synchronisation of transmission and reception of the frames between the initiator
- *    and the responder and to ensure a correct accuracy of the computed distance. The user is referred to DecaRanging ARM Source Code Guide for more
- *    details about the timings involved in the ranging process.
- * 5. This timeout is for complete reception of a frame, i.e. timeout duration must take into account the length of the expected frame. Here the value
- *    is arbitrary but chosen large enough to make sure that there is enough time to receive the complete final frame sent by the responder at the
- *    6.81 Mbps data rate used (around 200 us).
- * 6. The preamble timeout allows the receiver to stop listening in situations where preamble is not starting (which might be because the responder is
- *    out of range or did not receive the message to respond to). This saves the power waste of listening for a message that is not coming. We
- *    recommend a minimum preamble timeout of 5 PACs for short range applications and a larger value (e.g. in the range of 50% to 80% of the preamble
- *    length) for more challenging longer range, NLOS or noisy environments.
- * 7. In a real application, for optimum performance within regulatory limits, it may be necessary to set TX pulse bandwidth and TX power, (using
- *    the dwt_configuretxrf API call) to per device calibrated values saved in the target system or the DW3000 OTP memory.
- * 8. We use polled mode of operation here to keep the example as simple as possible but all status events can be used to generate interrupts. Please
- *    refer to DW3000 User Manual for more details on "interrupts". It is also to be noted that STATUS register is 5 bytes long but, as the event we
- *    use are all in the first bytes of the register, we can use the simple dwt_read32bitreg() API call to access it instead of reading the whole 5
- *    bytes.
- * 9. Timestamps and delayed transmission time are both expressed in device time units so we just have to add the desired response delay to poll RX
- *    timestamp to get response transmission time. The delayed transmission time resolution is 512 device time units which means that the lower 9 bits
- *    of the obtained value must be zeroed. This also allows to encode the 40-bit value in a 32-bit words by shifting the all-zero lower 8 bits.
- * 10. dwt_writetxdata() takes the full size of the message as a parameter but only copies (size - 2) bytes as the check-sum at the end of the frame is
- *     automatically appended by the DW3000. This means that our variable could be two bytes shorter without losing any data (but the sizeof would not
- *     work anymore then as we would still have to indicate the full length of the frame to dwt_writetxdata()).
- * 11. When running this example on the DWK3000 platform with the POLL_RX_TO_RESP_TX_DLY response delay provided, the dwt_starttx() is always
- *     successful. However, in cases where the delay is too short (or something else interrupts the code flow), then the dwt_starttx() might be issued
- *     too late for the configured start time. The code below provides an example of how to handle this condition: In this case it abandons the
- *     ranging exchange and simply goes back to awaiting another poll message. If this error handling code was not here, a late dwt_starttx() would
- *     result in the code flow getting stuck waiting subsequent RX event that will will never come. The companion "initiator" example (ex_05a) should
- *     timeout from awaiting the "response" and proceed to send another poll in due course to initiate another ranging exchange.
- * 12. The high order byte of each 40-bit time-stamps is discarded here. This is acceptable as, on each device, those time-stamps are not separated by
- *     more than 2**32 device time units (which is around 67 ms) which means that the calculation of the round-trip delays can be handled by a 32-bit
- *     subtraction.
- * 13. The user is referred to DecaRanging ARM application (distributed with EVK1000 product) for additional practical example of usage, and to the
- *     DW3000 API Guide for more details on the DW3000 driver functions.
- * 14. In this example, the DW IC is put into IDLE state after calling dwt_initialise(). This means that a fast SPI rate of up to 38 MHz can be used
- *     thereafter.
- * 15. Desired configuration by user may be different to the current programmed configuration. dwt_configure is called to set desired
- *     configuration.
- ****************************************************************************************************************************************************/
