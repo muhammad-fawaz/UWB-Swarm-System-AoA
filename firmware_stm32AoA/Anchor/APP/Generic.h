@@ -36,7 +36,7 @@ extern "C"
  **************************************************************************************************/	
 #include <stdbool.h>
 
-#include "Generic_CMD.h"
+#include "Generic_cmd.h"
 #include "OSAL_Comdef.h"
 
 #include "default_config.h"

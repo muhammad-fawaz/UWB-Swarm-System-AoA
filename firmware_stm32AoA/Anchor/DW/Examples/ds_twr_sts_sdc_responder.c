@@ -6,6 +6,8 @@
 #include <example_selection.h>
 #include "uwb.h"
 
+#include "OLED_I2C.h"
+
 #if defined(TEST_DS_TWR_STS_SDC_RESPONDER)
 
 /* Example application name and version to display on LCD screen. */
@@ -149,7 +151,7 @@ void display_to_lcd_twr(result_t Res)
         int dist_int = dist_cm / 100;                      // 整数部分（米）
         int dist_frac = dist_cm % 100;                     // 小数部分（厘米，0-99）
         snprintf(buf_dist, sizeof(buf_dist), " D : %d.%02d m   ", dist_int, dist_frac);
-        OLED_ShowStr(4, 4, buf_dist, 2);
+        OLED_ShowStr(4, 4, (unsigned char *)buf_dist);
 
         char buf_deg[64];
         // 角度处理（假设角度单位为度，保留一位小数）
@@ -165,7 +167,7 @@ void display_to_lcd_twr(result_t Res)
             angle_frac -= 10;
         }
         snprintf(buf_deg, sizeof(buf_deg), " A : %d.%01d   ", -angle_int, angle_frac);
-        OLED_ShowStr(4, 6, buf_deg, 2);
+        OLED_ShowStr(4, 6, (unsigned char *)buf_deg);
     }
 }
 
@@ -564,7 +566,7 @@ void display_active_tags_oled(void)
         uint8_t row_y = (uint8_t)(1 + slot);
 
         format_tag_compact_line(line_buf, sizeof(line_buf), slot, now);
-        OLED_ShowStr(0, row_y, line_buf, 1);
+        OLED_ShowStr(0, row_y, (unsigned char *)line_buf);
     }
 }
 
@@ -654,14 +656,8 @@ int ds_twr_sts_sdc_responder(void)
 
 	/* Loop forever responding to ranging req ests. */
 	/* Garante fundo preto limpo antes de iniciar o loop */
-	#ifdef OLED_Clear
-		OLED_Clear();
-	#else
-		for (uint8_t page = 0; page < 8; page += 2)
-		{
-			OLED_ShowStr(0, page, "                        ", 1);
-		}
-	#endif
+	OLED_CLS();
+
 	while (1)
 	{
 
