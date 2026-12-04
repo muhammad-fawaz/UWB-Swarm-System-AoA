@@ -149,7 +149,7 @@ void display_to_lcd_twr(result_t Res)
 	}
 
 	char line[24];
-	OLED_ShowStr(0, 0, (unsigned char *)"ID   DIST     ANG    ", 1);
+	OLED_ShowStr(0, 0, (unsigned char *)"ID   DIST     ANG    ");
 
 	uint8_t row = 1;
 	for (uint8_t i = 0; i < MAX_KNOWN_TAG_LIST_SIZE && row < 8; i++)
@@ -163,7 +163,7 @@ void display_to_lcd_twr(result_t Res)
 
 		snprintf(line, sizeof(line), "#%02X  %2d.%02dm  %3d.%1dd  ",
 		         latest[i].addr16, dist_cm / 100, dist_cm % 100, ang_int, ang_dec);
-		OLED_ShowStr(0, row++, (unsigned char *)line, 1);
+		OLED_ShowStr(0, row++, (unsigned char *)line);
 	}
 }
 
