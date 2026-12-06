@@ -31,11 +31,11 @@ extern char USART1_DMA_RX_BYTE;
 
 int App_Module_CMD_Queue_Init(void)
 {
-
 	memset(usart1_rx_buf,0,sizeof(usart1_rx_buf));
 
-	
 	osal_CreateQueue(&uart_queue, QUEUE_MSG_MAX);
+	
+	return 0;
 }
 
 int App_Module_Process_USB_CMD(void)
@@ -64,6 +64,8 @@ int App_Module_Process_USB_CMD(void)
 			}
 		}
 	}
+
+	return 0;
 }
 
 int App_Module_Process_USART_CMD(void)
@@ -73,6 +75,8 @@ int App_Module_Process_USART_CMD(void)
 	{
 		command_parser(msg.buf);
 	}
+
+	return 0;
 }
 
 /*

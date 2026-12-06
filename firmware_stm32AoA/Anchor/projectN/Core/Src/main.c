@@ -147,6 +147,12 @@ int main(void)
   // 启动 USART1 DMA 接收
    HAL_UART_Receive_DMA(&huart1, (uint8_t*)&USART1_DMA_RX_BYTE, 1);
 
+   OLED_Init();
+   OLED_CLS();
+   OLED_ShowStr(0, 3, (unsigned char *)"Hello");
+   HAL_Delay(1000);
+   OLED_CLS();
+
    ds_twr_sts_sdc_responder();
   /* USER CODE END 2 */
 

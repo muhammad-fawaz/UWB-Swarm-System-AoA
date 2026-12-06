@@ -127,7 +127,7 @@ void HalI2cInit(char *str)
 {
 #ifdef HAL_I2C_LCD
   Hal_I2C_LCD_Init();
-  OLED_ShowStr(81, 1, (unsigned char *)str);
+  OLED_ShowStr(18, 3, (unsigned char *)str);
 #endif
 }
 /* USER CODE END 1 */

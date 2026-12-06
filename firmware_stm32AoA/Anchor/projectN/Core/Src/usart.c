@@ -7,7 +7,7 @@
 typedef uint32_t wint_t;
 #endif
 #include <stddef.h>
-#include "usart.h";
+#include "usart.h"
 
 #include "OSAL.h"           // 提供 Message 类型、osal_Enqueue 等
 #include "Generic.h"        // 可能包含 UART_FRAME_JS 定义
@@ -280,46 +280,4 @@ void USART1_IRQHandler(void)
 
   /* USER CODE END USART1_IRQn 1 */
 }
-///*
-// *******************************************************************************
-// *    USART1 DMA接收完成回调函数
-// *******************************************************************************
-// */
-//void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
-//{
-//	//_dbg_printf("HAL_UART_RxCpltCallback\n");
-//	if(huart->Instance == USART1)//DMA通道5传输完成，即接收的数据在USART1_RX[]中
-//	{
-//        // 处理接收到的数据
-//        // 重新启动DMA接收
-//        HAL_UART_Receive_DMA(&huart1, (uint8_t*)&USART1_DMA_RX_BYTE, 1);
-//
-//		static uint8_t temp_rx_byte = 0;  // 修复：添加初始值
-//
-//
-//		// 从UART数据寄存器读取接收到的字节
-//		temp_rx_byte = USART1_DMA_RX_BYTE;
-////		_dbg_printf("recv %02X\n", temp_rx_byte);
-//		if(usart1_recv_msg_handler(temp_rx_byte))
-//		{
-//			//写入队列
-//			Message msg;
-//			memset(&msg, 0, sizeof(msg));
-//			msg.flag = UART_FRAME_JS;
-//			msg.len = usart1_rx_sta & 0x3FFF ;
-//			memcpy(msg.buf, usart1_rx_buf, msg.len);
-//
-//			osal_Enqueue(&uart_queue, msg);
-//
-//			//清零结构体
-//			usart1_rx_sta = 0;
-//			memset(usart1_rx_buf, 0, sizeof(usart1_rx_buf));
-//		}
-//	}
-//
-//}
-
-
-
-
 /* USER CODE END 1 */

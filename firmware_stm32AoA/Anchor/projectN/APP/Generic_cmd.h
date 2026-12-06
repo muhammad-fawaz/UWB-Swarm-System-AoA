@@ -71,7 +71,7 @@ enum UART_FRAME{
 /**************************************************************************************************
  *                                        FUNCTIONS - API
  **************************************************************************************************/	
- static uint8_t usart1_recv_msg_handler(uint8_t ch);
+uint8_t usart1_recv_msg_handler(uint8_t ch);
 
 extern int App_Module_CMD_Queue_Init(void);
 

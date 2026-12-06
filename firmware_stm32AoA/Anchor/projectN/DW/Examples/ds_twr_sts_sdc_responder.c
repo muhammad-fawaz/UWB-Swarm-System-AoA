@@ -114,7 +114,9 @@ static float angle;
  * temperature. These values can be calibrated prior to taking reference measurements. See NOTE 2 below. */
 extern dwt_txconfig_t txconfig_options;
 
-#define M_PI   (3.141592654f)
+#ifndef M_PI
+	#define M_PI   (3.141592654f)
+#endif
 #define L_M    (SPEED_OF_LIGHT/6.5e9f)  /* Lambda, m */
 #define D_M    (0.0208f)                /* Distance between centers of antennas, ~~(L_M/2), m */
 
@@ -148,7 +150,7 @@ void display_to_lcd_twr(result_t Res)
 	    first_draw = false;
 	}
 
-	char line[24];
+	char line[32];
 	OLED_ShowStr(0, 0, (unsigned char *)"ID   DIST     ANG    ");
 
 	uint8_t row = 1;
@@ -489,9 +491,9 @@ void ranging_process(uint8_t rx_buffer[], uint32_t frame_len)
  */
 int ds_twr_sts_sdc_responder(void)
 {
-	int range_ok = 0;
+//	int range_ok = 0;
 
-	HalI2cInit("PDoA");
+	HalI2cInit("No Tag Detected.");
 
 	/* 串口输出应用名称. Display application name on LCD. */
 	_dbg_printf((unsigned char *)APP_NAME);
@@ -564,7 +566,7 @@ int ds_twr_sts_sdc_responder(void)
 		if (status_reg & SYS_STATUS_RXFCG_BIT_MASK)
 		{
 			uint32_t frame_len;
-			int16_t stsqual;
+//			int16_t stsqual;
 
 			/* 清楚接受事件. Clear good RX frame event in the DW3000 status register. */
 			dwt_write32bitreg(SYS_STATUS_ID, SYS_STATUS_RXFCG_BIT_MASK);

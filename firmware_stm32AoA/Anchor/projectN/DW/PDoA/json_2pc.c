@@ -42,7 +42,7 @@ void signal_to_pc_new_tag_discovered(uint64_t addr64)
 }
 
 /*
- *  ×÷ÓÃ:Ð¡³µ(¸úËæ)ÉÏ±¨Êý¾Ý¸ñÊ½,°üº¬×ÔÉí»ùÕ¾ºÍ±êÇ©¾àÀë¼°½Ç¶È
+ *  ï¿½ï¿½ï¿½ï¿½:Ð¡ï¿½ï¿½(ï¿½ï¿½ï¿½ï¿½)ï¿½Ï±ï¿½ï¿½ï¿½ï¿½Ý¸ï¿½Ê½,ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Õ¾ï¿½Í±ï¿½Ç©ï¿½ï¿½ï¿½ë¼°ï¿½Ç¶ï¿½
  *
  */
 void send_to_pc_custom_twr_carfollow(result_t Res)
@@ -179,5 +179,3 @@ void send_to_pc_twr(result_t Res)
         //no output
     }
 }
-
-
