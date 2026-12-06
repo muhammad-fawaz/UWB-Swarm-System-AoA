@@ -11,3 +11,25 @@ Release/
 *.map
 *.list
 .metadata/
+
+# Virtual environments and environment variables
+penv/
+venv/
+.venv/
+env/
+.env
+.env.*
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Unit test / coverage caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editor & OS metadata
+.vscode/
+.DS_Store
