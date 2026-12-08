@@ -11,24 +11,19 @@ void initializeSerialLines() {
     Serial_2.setTimeout(10);
 }
 
-String getSerialData() {
+String getSerialData(Stream &port) {
 
-    if (Serial.available() > 0) {
-        String received_str = Serial.readStringUntil('\n');
+    if (port.available() > 0) {
+        String received_str = port.readStringUntil('\n');
         received_str.trim();
         return received_str;
 
-        // Echo back to Pi 3
-        // Serial.printf("ACK: %s\n", received_str.c_str());
+        // Echo back
+        port.printf("ACK: %s\n", received_str.c_str());
     }
     return "";
 }
 
-void sendSerialData(Packet data) {
-    
-    Serial.print(data.uwb_module_id);
-    Serial.print(",");
-    Serial.print(data.distance_cm);
-    Serial.print(",");
-    Serial.println(data.heading_deg / 10.0f);
+void sendSerialData(Stream &port, String data) {
+    port.print(data);
 }

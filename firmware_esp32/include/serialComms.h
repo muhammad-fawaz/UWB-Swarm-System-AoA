@@ -8,9 +8,9 @@
 void initializeSerialLines();
 
 // Gets data string via serial
-String getSerialData();
+String getSerialData(Stream &port);
 
 // Send data packet to the RPI via UART
-void sendSerialData(Packet data);
+void sendSerialData(Stream &port, String data);
 
 #endif

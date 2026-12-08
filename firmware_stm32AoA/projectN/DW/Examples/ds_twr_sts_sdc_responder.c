@@ -985,7 +985,7 @@ Res.rangeNum = seq++;
 
 Res.resTime_us = portGetTickCnt();
 
-Res.angle = atan(Res.x_cm / Res.y_cm) * 180.0 / M_PI;
+Res.angle = atan2f(Res.x_cm, Res.y_cm) * (180.0f / (float)M_PI);
 
 angle_d_local = Res.angle;
 
@@ -1395,8 +1395,6 @@ if (HAL_GetTick() - last_uart_test_ms >= 1000U)
 {
 
 last_uart_test_ms = HAL_GetTick();
-
-const char *test_msg = "TAG,ID=0001,DIST=1.23,ANG=4.5\r\n";
 
 HAL_UART_Transmit(&huart1, (uint8_t *)test_msg, (uint16_t)strlen(test_msg), 50);
 
