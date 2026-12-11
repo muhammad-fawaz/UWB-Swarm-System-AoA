@@ -64,6 +64,8 @@ uint16_t USART1_SendBuffer(const char* buffer, uint16_t length, int flag);
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 
+extern int ds_twr_sts_sdc_initiator(void);
+
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -107,30 +109,30 @@ int main(void)
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
-  MX_GPIO_Init();
-  MX_DMA_Init();
-  MX_SPI1_Init();
-  MX_USART1_UART_Init();
-//  MX_IWDG_Init();
-  MX_TIM2_Init();
-  MX_I2C1_Init();
-  /* USER CODE BEGIN 2 */
+    MX_GPIO_Init();
+    MX_DMA_Init();
+    MX_SPI1_Init();
+    MX_USART1_UART_Init();
+  //  MX_IWDG_Init();
+    MX_TIM2_Init();
+    MX_I2C1_Init();
+    /* USER CODE BEGIN 2 */
+    OLED_Init();
+    OLED_CLS();
+    OLED_ShowStrCentered(0, "OLED INIT OK");
+    /* USER CODE END 2 */
 
-  /* USER CODE END 2 */
+    /* Infinite loop */
+    /* USER CODE BEGIN WHILE */
+    ds_twr_sts_sdc_initiator();
 
-  /* Infinite loop */
-  /* USER CODE BEGIN WHILE */
-  while (1)
-  {
+    while (1)
+    {
+      /* USER CODE END WHILE */
 
-	  ds_twr_sts_sdc_initiator();
-
-
-    /* USER CODE END WHILE */
-
-    /* USER CODE BEGIN 3 */
-  }
-  /* USER CODE END 3 */
+      /* USER CODE BEGIN 3 */
+    }
+    /* USER CODE END 3 */
 }
 
 /**
