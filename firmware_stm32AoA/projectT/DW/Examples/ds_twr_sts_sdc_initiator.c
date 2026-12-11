@@ -105,20 +105,20 @@ void display_to_lcd_twr(result_t Res)
         char buf_dist[64];
         memset(buf_dist, 0, sizeof(buf_dist));
         sprintf(buf_dist, " D : %3.2f m   ", Res.dist_cm / 100.0);
-        OLED_ShowStr(4, 4, buf_dist, 2);
+        OLED_ShowStr(4, 4, (unsigned char *)buf_dist);
 
         char buf_deg[64];
         memset(buf_deg, 0, sizeof(buf_deg));
         sprintf(buf_deg, " A : %3.1f   ", Res.angle);
-        OLED_ShowStr(4, 6, buf_deg, 2);
+        OLED_ShowStr(4, 6, (unsigned char *)buf_deg);
     }
 }
 
 static void display_tag_mac_oled(uint32_t mac)
 {
     char buf_mac[24];
-    snprintf(buf_mac, sizeof(buf_mac), "MAC:%08lX    ", (unsigned long)mac);
-    OLED_ShowStr(0, 2, buf_mac, 2);
+    snprintf(buf_mac, sizeof(buf_mac), "MAC: %08lX", (unsigned long)mac);
+    OLED_ShowStrCentered(6, buf_mac);
 }
 
 static void ranging_process(void)
@@ -213,7 +213,12 @@ static void ranging_process(void)
 
 int ds_twr_sts_sdc_initiator(void)
 {
-    HalI2cInit("PDoA");
+    /* Clear any startup text ("Hello" / "PDoA") and show centered splash for 2.5s */
+    OLED_CLS();
+    OLED_ShowStrCentered(2, "26K59 UWB Swarm");
+    OLED_ShowStrCentered(4, "System.");
+    HAL_Delay(2500);
+    OLED_CLS();
 
     /* Display application name on serial */
     _dbg_printf((unsigned char *)APP_NAME);
@@ -262,6 +267,8 @@ int ds_twr_sts_sdc_initiator(void)
     /* Read last 8 hex digits (32-bit unique chip Part ID), valid after dwt_initialise() */
     tagMac = dwt_getpartid();
 
+    /* Show "AoA Tag" at the top (row 1) and centered MAC address at the bottom (row 6) */
+    OLED_ShowStrCentered(1, "AoA Tag");
     display_tag_mac_oled(tagMac);
     _dbg_printf("标签配置成功 MAC:%08lX\n", (unsigned long)tagMac);
 

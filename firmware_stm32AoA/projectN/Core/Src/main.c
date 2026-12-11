@@ -149,9 +149,12 @@ int main(void)
 
    OLED_Init();
    OLED_CLS();
-   OLED_ShowStr(0, 3, (unsigned char *)"Hello");
-   HAL_Delay(1000);
+   OLED_ShowStrCentered(2, "26K59 UWB Swarm");
+   OLED_ShowStrCentered(4, "System.");
+   HAL_Delay(2500);
    OLED_CLS();
+
+   OLED_ShowStrCentered(4,"No Tag Detected.");
 
    ds_twr_sts_sdc_responder();
   /* USER CODE END 2 */

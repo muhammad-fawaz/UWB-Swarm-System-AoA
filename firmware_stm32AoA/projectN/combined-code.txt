@@ -479,14 +479,8 @@ int App_Module_Process_USART_CMD(void)
  */
 int App_Module_Uart_Send(uint8_t *buf, uint16_t len)
 {
-    if (buf == NULL || len == 0)
-    {
-        return 0;
-    }
-
     HalUsbWrite(buf, len);
-    uint16_t sent = USART1_SendBuffer((const char *)buf, len, true); // true = blocking TX
-    return (sent == len) ? 1 : 0;
+    return 1;
 }
 
 //轮询
@@ -625,35 +619,24 @@ uint8_t usart1_recv_msg_handler(uint8_t ch)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-	//_dbg_printf("HAL_UART_RxCpltCallback\n");
-	if(huart->Instance == USART1)//DMA通道5传输完成，即接收的数据在USART1_RX[]中
-	{
-        // 处理接收到的数据
-        // 重新启动DMA接收
-        HAL_UART_Receive_DMA(&huart1, (uint8_t*)&USART1_DMA_RX_BYTE, 1);
+    if (huart->Instance == USART1)
+    {
+        uint8_t temp_rx_byte = USART1_DMA_RX_BYTE;
 
-		static uint8_t temp_rx_byte = 0;  // 修复：添加初始值
+        if (usart1_recv_msg_handler(temp_rx_byte))
+        {
+            Message msg;
+            memset(&msg, 0, sizeof(msg));
+            msg.flag = UART_FRAME_JS;
+            msg.len = usart1_rx_sta & 0x3FFF;
+            memcpy(msg.buf, usart1_rx_buf, msg.len);
 
+            osal_Enqueue(&uart_queue, msg);
 
-		// 从UART数据寄存器读取接收到的字节
-		temp_rx_byte = (uint8_t)(huart->Instance->DR);
-		//_dbg_printf("recv %02X\n", temp_rx_byte);
-		if(usart1_recv_msg_handler(temp_rx_byte))
-		{
-			//写入队列
-			Message msg;
-			memset(&msg, 0, sizeof(msg));
-			msg.flag = UART_FRAME_JS;
-			msg.len = usart1_rx_sta & 0x3FFF ;
-			memcpy(msg.buf, usart1_rx_buf, msg.len);
-
-			osal_Enqueue(&uart_queue, msg);
-			//_dbg_printf("GET a data\n");
-			//清零结构体
-			usart1_rx_sta = 0;
-			memset(usart1_rx_buf, 0, sizeof(usart1_rx_buf));
-		}
-	}
+            usart1_rx_sta = 0;
+            memset(usart1_rx_buf, 0, sizeof(usart1_rx_buf));
+        }
+    }
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
@@ -2362,33 +2345,33 @@ signal_to_pc_new_tag_discovered(addr64);
 
 
 static void send_tag_data_to_esp32_uart(uint32_t tag_mac, float dist_m, float angle_deg)
-
 {
+    int d_cm = (int)(dist_m * 100.0f + 0.5f);
+    if (d_cm < 0) d_cm = 0;
+    int d_int = d_cm / 100;
+    int d_frac = d_cm % 100;
 
-char tx_line[64];
+    int sign = (angle_deg < 0.0f) ? -1 : 1;
+    float abs_ang = (angle_deg < 0.0f) ? -angle_deg : angle_deg;
+    int a_int = (int)abs_ang;
+    int a_frac = (int)((abs_ang - a_int) * 10.0f + 0.5f);
+    if (a_frac >= 10)
+    {
+        a_int++;
+        a_frac -= 10;
+    }
 
-int len = snprintf(tx_line, sizeof(tx_line),
+    char tx_line[64];
+    int len = snprintf(tx_line, sizeof(tx_line),
+                       "TAG,ID=%08lX,DIST=%d.%02d,ANG=%s%d.%d\r\n",
+                       (unsigned long)tag_mac,
+                       d_int, d_frac,
+                       (sign < 0) ? "-" : "", a_int, a_frac);
 
-"TAG,ID=%08lX,DIST=%.2f,ANG=%.1f\r\n",
-
-(unsigned long)tag_mac,
-
-(double)dist_m,
-
-(double)angle_deg);
-
-
-
-if (len > 0)
-
-{
-
-/* Troque &huart2 pela UART escolhida no seu projeto STM32CubeIDE */
-
-HAL_UART_Transmit(&huart1, (uint8_t *)tx_line, (uint16_t)len, 50);
-
-}
-
+    if (len > 0 && len < (int)sizeof(tx_line))
+    {
+        HAL_UART_Transmit(&huart1, (uint8_t *)tx_line, (uint16_t)len, 50);
+    }
 }
 
 
@@ -2624,7 +2607,7 @@ Res.rangeNum = seq++;
 
 Res.resTime_us = portGetTickCnt();
 
-Res.angle = atan(Res.x_cm / Res.y_cm) * 180.0 / M_PI;
+Res.angle = atan2f(Res.x_cm, Res.y_cm) * (180.0f / (float)M_PI);
 
 angle_d_local = Res.angle;
 
@@ -2768,70 +2751,45 @@ d_int, d_frac,
 
 /* Quantas linhas por slot mostrar no OLED (ajuste conforme o tamanho da fonte e altura do display) */
 
-#define OLED_MAX_TAG_LINES 3
-
-
-
-/* Quantas linhas consecutivas mostrar no OLED a partir da linha 2 */
-
 #define OLED_MAX_TAG_LINES 4
 
 
 
 void display_active_tags_oled(void)
-
 {
+    static uint32_t last_oled_tick = 0;
+    static int slot = 1;
+    uint32_t now = HAL_GetTick();
 
-static uint32_t last_oled_tick = 0;
+    if ((now - last_oled_tick) < 50U)
+    {
+        return;
+    }
+    last_oled_tick = now;
 
-uint32_t now = HAL_GetTick();
+    int max_lines = OLED_MAX_TAG_LINES;
+    if (MAX_TAG_SLOTS - 1 < max_lines)
+    {
+        max_lines = MAX_TAG_SLOTS - 1;
+    }
+    if (max_lines < 1)
+    {
+        return;
+    }
 
+    char line_buf[40];
 
+    /* slot 1 -> linha 2, slot 2 -> linha 3, slot 3 -> linha 4... sem espaçamento */
+    uint8_t row_y = (uint8_t)(1 + slot);
 
-if (now - last_oled_tick < 200U)
+    format_tag_compact_line(line_buf, sizeof(line_buf), slot, now);
+    OLED_ShowStr(0, row_y, line_buf, 1);
 
-{
-
-return;
-
-}
-
-last_oled_tick = now;
-
-
-
-int max_lines = OLED_MAX_TAG_LINES;
-
-if (MAX_TAG_SLOTS - 1 < max_lines)
-
-{
-
-max_lines = MAX_TAG_SLOTS - 1;
-
-}
-
-
-
-for (int slot = 1; slot <= max_lines; slot++)
-
-{
-
-char line_buf[40];
-
-
-
-/* slot 1 -> linha 2, slot 2 -> linha 3, slot 3 -> linha 4... sem espaçamento */
-
-uint8_t row_y = (uint8_t)(1 + slot);
-
-
-
-format_tag_compact_line(line_buf, sizeof(line_buf), slot, now);
-
-OLED_ShowStr(0, row_y, line_buf, 1);
-
-}
-
+    slot++;
+    if (slot > max_lines)
+    {
+        slot = 1;
+    }
 }
 
 
@@ -3034,10 +2992,6 @@ if (HAL_GetTick() - last_uart_test_ms >= 1000U)
 {
 
 last_uart_test_ms = HAL_GetTick();
-
-const char *test_msg = "TAG,ID=0001,DIST=1.23,ANG=4.5\r\n";
-
-HAL_UART_Transmit(&huart1, (uint8_t *)test_msg, (uint16_t)strlen(test_msg), 50);
 
 }
 
@@ -6433,33 +6387,22 @@ void deca_sleep(unsigned int time_ms)
 	Sleep(time_ms);
 }
 
-int readfromspi_serial
-(
-		uint16_t headerLength, /*const*/ uint8_t *headerBuffer, uint16_t readlength, uint8_t *readBuffer
-)
+int readfromspi_serial(uint16_t headerLength, uint8_t *headerBuffer, uint16_t readlength, uint8_t *readBuffer)
 {
+    int stat = decamutexon();
 
-//	int i=0;
+    DW3000_CS_LOW();
+    if (headerLength > 0) {
+        HAL_SPI_Transmit(&hspi1, headerBuffer, headerLength, HAL_MAX_DELAY);
+    }
+    if (readlength > 0) {
+        HAL_SPI_Receive(&hspi1, readBuffer, readlength, HAL_MAX_DELAY);
+    }
+    DW3000_CS_HIGH();
 
-    int  stat ;
-
-    stat = decamutexon() ;
-
-    	    DW3000_CS_LOW();
-    	    // 发送命令并接收数据
-    	  //  HAL_SPI_TransmitReceive(&hspi1, txData, rxData, 6, 100);
-    	    // 发送Header并忽略接收的数据
-    	       if (headerLength > 0) {
-    	           HAL_SPI_Transmit(&hspi1, headerBuffer, headerLength, HAL_MAX_DELAY);
-    	       }
-    	       // 接收数据（发送dummy字节0x00）
-    	       if (readlength > 0) {
-    	           HAL_SPI_Receive(&hspi1, readBuffer, readlength, HAL_MAX_DELAY);
-    	       }
-
-    	    DW3000_CS_HIGH();
-
-} // end readfromspi()
+    decamutexoff(stat);
+    return 0;
+}
 
 /*! ------------------------------------------------------------------------------------------------------------------
  * Function: writetospi()
@@ -6967,7 +6910,7 @@ void Error_Handler(void);
 #define DW1000_CS_GPIO_Port GPIOA
 
 /* USER CODE BEGIN Private defines */
-
+#define HW_RELEASE
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus
@@ -7868,7 +7811,7 @@ void MX_I2C1_Init(void)
 
   /* USER CODE END I2C1_Init 1 */
   hi2c1.Instance = I2C1;
-  hi2c1.Init.ClockSpeed = 100000;
+  hi2c1.Init.ClockSpeed = 400000;
   hi2c1.Init.DutyCycle = I2C_DUTYCYCLE_2;
   hi2c1.Init.OwnAddress1 = 0;
   hi2c1.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
@@ -9905,17 +9848,19 @@ uint16_t USART1_SendBuffer(const char* buffer, uint16_t length, int flag)
 void _dbg_printf(const char *format,...)
 {
 #ifdef HW_RELEASE
+    (void)format;
 #else
-    uint32_t length;
     va_list args;
+    uint32_t length;
 
     va_start(args, format);
-    length = vsnprintf((char*)_dbg_TXBuff, sizeof(_dbg_TXBuff), (char*)format, args);
+    length = vsnprintf((char *)_dbg_TXBuff, APP_TX_DATA_SIZE, (char *)format, args);
     va_end(args);
 
     USART1_SendBuffer((const char*)_dbg_TXBuff, length, true);
 #endif
 }
+
 /*
  *******************************************************************************
  *    USART1初始化

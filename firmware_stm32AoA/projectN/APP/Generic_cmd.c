@@ -86,14 +86,8 @@ int App_Module_Process_USART_CMD(void)
  */
 int App_Module_Uart_Send(uint8_t *buf, uint16_t len)
 {
-    if (buf == NULL || len == 0)
-    {
-        return 0;
-    }
-
     HalUsbWrite(buf, len);
-    uint16_t sent = USART1_SendBuffer((const char *)buf, len, true); // true = blocking TX
-    return (sent == len) ? 1 : 0;
+    return 1;
 }
 
 //轮询
@@ -232,35 +226,24 @@ uint8_t usart1_recv_msg_handler(uint8_t ch)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-	//_dbg_printf("HAL_UART_RxCpltCallback\n");
-	if(huart->Instance == USART1)//DMA通道5传输完成，即接收的数据在USART1_RX[]中
-	{
-        // 处理接收到的数据
-        // 重新启动DMA接收
-        HAL_UART_Receive_DMA(&huart1, (uint8_t*)&USART1_DMA_RX_BYTE, 1);
+    if (huart->Instance == USART1)
+    {
+        uint8_t temp_rx_byte = USART1_DMA_RX_BYTE;
 
-		static uint8_t temp_rx_byte = 0;  // 修复：添加初始值
+        if (usart1_recv_msg_handler(temp_rx_byte))
+        {
+            Message msg;
+            memset(&msg, 0, sizeof(msg));
+            msg.flag = UART_FRAME_JS;
+            msg.len = usart1_rx_sta & 0x3FFF;
+            memcpy(msg.buf, usart1_rx_buf, msg.len);
 
+            osal_Enqueue(&uart_queue, msg);
 
-		// 从UART数据寄存器读取接收到的字节
-		temp_rx_byte = (uint8_t)(huart->Instance->DR);
-		//_dbg_printf("recv %02X\n", temp_rx_byte);
-		if(usart1_recv_msg_handler(temp_rx_byte))
-		{
-			//写入队列
-			Message msg;
-			memset(&msg, 0, sizeof(msg));
-			msg.flag = UART_FRAME_JS;
-			msg.len = usart1_rx_sta & 0x3FFF ;
-			memcpy(msg.buf, usart1_rx_buf, msg.len);
-
-			osal_Enqueue(&uart_queue, msg);
-			//_dbg_printf("GET a data\n");
-			//清零结构体
-			usart1_rx_sta = 0;
-			memset(usart1_rx_buf, 0, sizeof(usart1_rx_buf));
-		}
-	}
+            usart1_rx_sta = 0;
+            memset(usart1_rx_buf, 0, sizeof(usart1_rx_buf));
+        }
+    }
 }
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)

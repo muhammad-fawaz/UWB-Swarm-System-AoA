@@ -223,17 +223,19 @@ uint16_t USART1_SendBuffer(const char* buffer, uint16_t length, int flag)
 void _dbg_printf(const char *format,...)
 {
 #ifdef HW_RELEASE
+    (void)format;
 #else
-    uint32_t length;
     va_list args;
+    uint32_t length;
 
     va_start(args, format);
-    length = vsnprintf((char*)_dbg_TXBuff, sizeof(_dbg_TXBuff), (char*)format, args);
+    length = vsnprintf((char *)_dbg_TXBuff, APP_TX_DATA_SIZE, (char *)format, args);
     va_end(args);
 
     USART1_SendBuffer((const char*)_dbg_TXBuff, length, true);
 #endif
 }
+
 /*
  *******************************************************************************
  *    USART1初始化

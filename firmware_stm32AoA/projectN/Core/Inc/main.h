@@ -72,7 +72,7 @@ void Error_Handler(void);
 #define DW1000_CS_GPIO_Port GPIOA
 
 /* USER CODE BEGIN Private defines */
-
+#define HW_RELEASE
 /* USER CODE END Private defines */
 
 #ifdef __cplusplus

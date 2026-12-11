@@ -723,33 +723,33 @@ signal_to_pc_new_tag_discovered(addr64);
 
 
 static void send_tag_data_to_esp32_uart(uint32_t tag_mac, float dist_m, float angle_deg)
-
 {
+    int d_cm = (int)(dist_m * 100.0f + 0.5f);
+    if (d_cm < 0) d_cm = 0;
+    int d_int = d_cm / 100;
+    int d_frac = d_cm % 100;
 
-char tx_line[64];
+    int sign = (angle_deg < 0.0f) ? -1 : 1;
+    float abs_ang = (angle_deg < 0.0f) ? -angle_deg : angle_deg;
+    int a_int = (int)abs_ang;
+    int a_frac = (int)((abs_ang - a_int) * 10.0f + 0.5f);
+    if (a_frac >= 10)
+    {
+        a_int++;
+        a_frac -= 10;
+    }
 
-int len = snprintf(tx_line, sizeof(tx_line),
+    char tx_line[64];
+    int len = snprintf(tx_line, sizeof(tx_line),
+                       "TAG,ID=%08lX,DIST=%d.%02d,ANG=%s%d.%d\r\n",
+                       (unsigned long)tag_mac,
+                       d_int, d_frac,
+                       (sign < 0) ? "-" : "", a_int, a_frac);
 
-"TAG,ID=%08lX,DIST=%.2f,ANG=%.1f\r\n",
-
-(unsigned long)tag_mac,
-
-(double)dist_m,
-
-(double)angle_deg);
-
-
-
-if (len > 0)
-
-{
-
-/* Troque &huart2 pela UART escolhida no seu projeto STM32CubeIDE */
-
-HAL_UART_Transmit(&huart1, (uint8_t *)tx_line, (uint16_t)len, 50);
-
-}
-
+    if (len > 0 && len < (int)sizeof(tx_line))
+    {
+        HAL_UART_Transmit(&huart1, (uint8_t *)tx_line, (uint16_t)len, 50);
+    }
 }
 
 
@@ -1129,70 +1129,83 @@ d_int, d_frac,
 
 /* Quantas linhas por slot mostrar no OLED (ajuste conforme o tamanho da fonte e altura do display) */
 
-#define OLED_MAX_TAG_LINES 3
-
-
-
-/* Quantas linhas consecutivas mostrar no OLED a partir da linha 2 */
-
 #define OLED_MAX_TAG_LINES 4
 
 
 
+static bool has_active_tags(uint32_t now_ms)
+{
+    for (int s = 1; s < MAX_TAG_SLOTS; s++)
+    {
+        if (g_tag_live[s].active && ((now_ms - g_tag_live[s].last_seen_ms) < 3000U))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void display_active_tags_oled(void)
-
 {
+    static uint32_t last_oled_tick = 0;
+    static int slot = 1;
+    static bool showing_no_tag = true;
+    uint32_t now = HAL_GetTick();
 
-static uint32_t last_oled_tick = 0;
+    if ((now - last_oled_tick) < 50U)
+    {
+        return;
+    }
+    last_oled_tick = now;
 
-uint32_t now = HAL_GetTick();
+    if (!has_active_tags(now))
+    {
+        if (!showing_no_tag)
+        {
+            for (uint8_t r = 2; r <= 5; r++)
+            {
+                if (r == 3)
+                {
+                	   OLED_ShowStrCentered(4,"No Tag Detected.");
+                }
+                else
+                {
+                    OLED_ShowStrCentered(r, "                     ");
+                }
+            }
+            showing_no_tag = true;
+        }
+        return;
+    }
 
+    if (showing_no_tag)
+    {
+        OLED_ShowStrCentered(3, "                     ");
+        showing_no_tag = false;
+        slot = 1;
+    }
 
+    int max_lines = OLED_MAX_TAG_LINES;
+    if (MAX_TAG_SLOTS - 1 < max_lines)
+    {
+        max_lines = MAX_TAG_SLOTS - 1;
+    }
+    if (max_lines < 1)
+    {
+        return;
+    }
 
-if (now - last_oled_tick < 200U)
+    char line_buf[40];
+    uint8_t row_y = (uint8_t)(1 + slot);
 
-{
+    format_tag_compact_line(line_buf, sizeof(line_buf), slot, now);
+    OLED_ShowStr(0, row_y, (unsigned char *)line_buf);
 
-return;
-
-}
-
-last_oled_tick = now;
-
-
-
-int max_lines = OLED_MAX_TAG_LINES;
-
-if (MAX_TAG_SLOTS - 1 < max_lines)
-
-{
-
-max_lines = MAX_TAG_SLOTS - 1;
-
-}
-
-
-
-for (int slot = 1; slot <= max_lines; slot++)
-
-{
-
-char line_buf[40];
-
-
-
-/* slot 1 -> linha 2, slot 2 -> linha 3, slot 3 -> linha 4... sem espaçamento */
-
-uint8_t row_y = (uint8_t)(1 + slot);
-
-
-
-format_tag_compact_line(line_buf, sizeof(line_buf), slot, now);
-
-OLED_ShowStr(0, row_y, line_buf, 1);
-
-}
-
+    slot++;
+    if (slot > max_lines)
+    {
+        slot = 1;
+    }
 }
 
 
@@ -1207,7 +1220,7 @@ int range_ok = 0;
 
 
 
-HalI2cInit("PDoA");
+//HalI2cInit("PDoA");
 
 
 
@@ -1368,21 +1381,7 @@ app.pConfig->s.sfConfig.sfPeriod_ms = 50;
 
 /* Garante fundo preto limpo antes de iniciar o loop */
 
-#ifdef OLED_Clear
 
-OLED_Clear();
-
-#else
-
-for (uint8_t page = 0; page < 8; page += 2)
-
-{
-
-OLED_ShowStr(0, page, " ", 1);
-
-}
-
-#endif
 
 while (1)
 
@@ -1395,8 +1394,6 @@ if (HAL_GetTick() - last_uart_test_ms >= 1000U)
 {
 
 last_uart_test_ms = HAL_GetTick();
-
-HAL_UART_Transmit(&huart1, (uint8_t *)test_msg, (uint16_t)strlen(test_msg), 50);
 
 }
 
@@ -1428,15 +1425,30 @@ dwt_rxenable(DWT_START_RX_IMMEDIATE);
 
 /* 查询DW3000是否接受成功|接受超时|接受错误. Poll for reception of a frame or error/timeout. See NOTE 8 below. */
 
+static bool was_active = false;
+bool rx_aborted_for_oled = false;
+
+/* 查询DW3000是否接受成功|接受超时|接受错误. Poll for reception of a frame or error/timeout. */
 while (!((status_reg = dwt_read32bitreg(SYS_STATUS_ID)) & (SYS_STATUS_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_TO | SYS_STATUS_ALL_RX_ERR)))
-
 {
+	if (has_active_tags(HAL_GetTick()))
+	{
+		was_active = true;
+	}
+	else if (was_active)
+	{
+		was_active = false;
+		dwt_forcetrxoff();
+		rx_aborted_for_oled = true;
+		break;
+	}
+}
 
-//;App_Module_Sys_Work_Mode_Event();
-
-
-
-};
+if (rx_aborted_for_oled)
+{
+	App_Module_Sys_Work_Mode_Event();
+	continue;
+}
 
 // _dbg_printf("dstwr1\n");
 
