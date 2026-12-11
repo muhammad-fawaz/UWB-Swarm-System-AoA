@@ -96,3 +96,17 @@ void OLED_ShowStr(unsigned char x, unsigned char y, unsigned char ch[])
         j++;
     }
 }
+
+
+void OLED_ShowStrCentered(uint8_t y, const char *ch)
+{
+    uint16_t len = 0;
+    while (ch[len] != '\0')
+    {
+        len++;
+    }
+
+    uint16_t width_px = len * 6U;
+    uint8_t x = (width_px < 128U) ? (uint8_t)((128U - width_px) / 2U) : 0U;
+    OLED_ShowStr(x, y, (unsigned char *)ch);
+}

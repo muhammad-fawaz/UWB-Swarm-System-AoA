@@ -13,5 +13,6 @@ void OLED_SetPos(unsigned char x, unsigned char y);
 void OLED_Fill(unsigned char fill_Data);
 void OLED_CLS(void);
 void OLED_ShowStr(unsigned char x, unsigned char y, unsigned char ch[]);
+void OLED_ShowStrCentered(uint8_t y, const char *ch);
 
 #endif
