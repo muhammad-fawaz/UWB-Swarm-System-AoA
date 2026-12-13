@@ -18,7 +18,7 @@
 
 
 extern UART_HandleTypeDef huart1;
-
+extern UART_HandleTypeDef huart2;
 
 
 
@@ -724,6 +724,8 @@ signal_to_pc_new_tag_discovered(addr64);
 
 static void send_tag_data_to_esp32_uart(uint32_t tag_mac, float dist_m, float angle_deg)
 {
+    static char esp_dma_buf[64];
+
     int d_cm = (int)(dist_m * 100.0f + 0.5f);
     if (d_cm < 0) d_cm = 0;
     int d_int = d_cm / 100;
@@ -746,9 +748,10 @@ static void send_tag_data_to_esp32_uart(uint32_t tag_mac, float dist_m, float an
                        d_int, d_frac,
                        (sign < 0) ? "-" : "", a_int, a_frac);
 
-    if (len > 0 && len < (int)sizeof(tx_line))
+    if (len > 0 && len < (int)sizeof(esp_dma_buf) && huart2.gState == HAL_UART_STATE_READY)
     {
-        HAL_UART_Transmit(&huart1, (uint8_t *)tx_line, (uint16_t)len, 50);
+        memcpy(esp_dma_buf, tx_line, (size_t)len);
+        HAL_UART_Transmit_DMA(&huart2, (uint8_t *)esp_dma_buf, (uint16_t)len);
     }
 }
 

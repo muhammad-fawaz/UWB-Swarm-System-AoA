@@ -45,6 +45,12 @@ uint16_t USART1_SendBuffer(const char* buffer, uint16_t length, int flag);
 void _dbg_printf(const char *format, ...);
 void uart_process_rx_data(void);
 extern char USART1_DMA_RX_BYTE;
+
+extern UART_HandleTypeDef huart1;
+extern UART_HandleTypeDef huart2;
+
+void MX_USART1_UART_Init(void);
+void MX_USART2_UART_Init(void);
 /* USER CODE END Prototypes */
 
 #ifdef __cplusplus

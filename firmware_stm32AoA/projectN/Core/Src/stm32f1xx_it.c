@@ -63,6 +63,9 @@ extern SPI_HandleTypeDef hspi1;
 extern TIM_HandleTypeDef htim2;
 extern DMA_HandleTypeDef hdma_usart1_rx;
 extern DMA_HandleTypeDef hdma_usart1_tx;
+
+extern DMA_HandleTypeDef hdma_usart2_tx;
+extern UART_HandleTypeDef huart2;
 /* USER CODE BEGIN EV */
 
 /* USER CODE END EV */
@@ -311,6 +314,16 @@ void USBWakeUp_IRQHandler(void)
   HAL_PCD_IRQHandler(&hpcd_USB_FS);
   /* USER CODE BEGIN USBWakeUp_IRQn 1 */
   /* USER CODE END USBWakeUp_IRQn 1 */
+}
+
+void DMA1_Channel7_IRQHandler(void)
+{
+  HAL_DMA_IRQHandler(&hdma_usart2_tx);
+}
+
+void USART2_IRQHandler(void)
+{
+  HAL_UART_IRQHandler(&huart2);
 }
 
 /* USER CODE END 1 */
