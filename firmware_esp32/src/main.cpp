@@ -1,24 +1,19 @@
 #include "config.h"
+#include "espnow.h"
+#include "imuManager.h"
 #include "serialComms.h"
 #include "servoControl.h"
 
-
 void setup() {
+    Serial.begin(115200);
+    Wire.begin(SDA_PIN, SCL_PIN);
+    initializeEspNow();
 
-  // Initialize serial lines
-  Serial.begin(115200);
-  initializeSerialLines();
-
-  // 500us to 2400us pulse range gives full 0-180 degree travel on an SG90
-  myServo.attach(SERVO_PIN, 500, 2400);
-  
-  myServo.write(0);
-  delay(PAUSE_MS);
+    // initializeBno055();
 }
 
 void loop() {
-  String data = getSerialData(Serial_1);
-  if (data.length() > 0) {
-    sendSerialData(Serial, data);
-  }
+    // Example: 450 cm distance, 182.5° heading (1825 tenths of a degree)
+    sendEspNowPacket(450, 1825);
+    delay(100);
 }

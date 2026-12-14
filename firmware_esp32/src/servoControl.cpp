@@ -2,6 +2,13 @@
 
 Servo myServo;
 
+
+void servoInitPos() {
+    myServo.attach(SERVO_PIN);
+    myServo.write(0);
+}
+
+
 void moveSmooth(int startAngle, int endAngle) {
     if (startAngle < endAngle) {
         for (int pos = startAngle; pos <= endAngle; pos++) {
@@ -15,6 +22,12 @@ void moveSmooth(int startAngle, int endAngle) {
         }
     }
 }
+
+
+void servoFlip(int angle) {
+    moveSmooth(angle, 180 - angle);
+}
+
 
 void servoTest() {
     moveSmooth(0, 90);

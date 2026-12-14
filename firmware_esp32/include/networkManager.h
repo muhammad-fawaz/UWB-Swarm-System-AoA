@@ -6,9 +6,9 @@
 
 
 // Prints the ESP32's Bluetooth MAC Address
-void getMACAddress();
+String getMACAddress();
 
-// Initializes ESP-Now Protocol
-// void initializeEspNow();
+// Gets unique ID for each forklift
+String makeIDFromMacAddress();
 
 #endif
